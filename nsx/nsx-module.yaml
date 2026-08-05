@@ -1,0 +1,56 @@
+schema_version: 1
+module:
+  name: nsx-executorch
+  type: runtime
+  version: 1.3.0
+support:
+  ambiqsuite: true
+  zephyr: false
+summary: >-
+  ExecuTorch low-level runtime integration for heap-free inference on Ambiq
+  Cortex-M targets.
+capabilities:
+  - executorch
+  - inference
+  - portable_kernels
+  - static_memory
+use_cases:
+  - run a baked ExecuTorch .pte program
+  - validate PyTorch model deployment on Apollo510
+anti_use_cases:
+  - export PyTorch models on target
+  - load models from a filesystem
+agent_keywords:
+  - executorch
+  - pte
+  - pytorch
+  - cortex-m
+example_refs:
+  - examples/executorch_add
+composition_hints:
+  - Set NSX_EXECUTORCH_SELECT_OPS_LIST to the operators used by the .pte.
+  - Link nsx::executorch and provide caller-owned method, planned, and temporary arenas.
+build:
+  cmake:
+    package: nsx_executorch
+    targets:
+      - nsx::executorch
+depends:
+  required:
+    - nsx-cmsis-core
+    - nsx-core
+    - nsx-soc-hal
+  optional: []
+compatibility:
+  boards:
+    - apollo510_evb
+    - apollo510b_evb
+    - apollo510dL_evb
+    - apollo330mP_evb
+  socs:
+    - apollo510
+    - apollo510b
+    - apollo510L
+    - apollo330P
+  toolchains:
+    - arm-none-eabi-gcc

@@ -29,6 +29,8 @@ function(generate_program_schema _schema_srcs _schema_name)
   # Generate the headers from the .fbs files.
   add_custom_command(
     OUTPUT ${_schema_outputs}
+    COMMAND ${CMAKE_COMMAND} -E make_directory
+            "${_program_schema__output_dir}"
     COMMAND flatc --cpp --cpp-std c++11 --gen-mutable --scoped-enums -o
             "${_program_schema__output_dir}" ${_schema_srcs}
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}

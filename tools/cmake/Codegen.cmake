@@ -190,7 +190,10 @@ function(generate_bindings_for_kernels)
     OUTPUT_VARIABLE torchgen-out
     ERROR_VARIABLE torchgen-out-error
     RESULT_VARIABLE torchgen-result
-    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+    # The NSX distribution vendors the matching torchgen package in the
+    # ExecuTorch source root so a clean build environment needs no pip
+    # downloads. Run the probe there to put that package on sys.path.
+    WORKING_DIRECTORY ${EXECUTORCH_ROOT}
     OUTPUT_STRIP_TRAILING_WHITESPACE
   )
   file(GLOB_RECURSE _torchgen_srcs "${torchgen-out}/*.py")

@@ -1,0 +1,90 @@
+cmake_minimum_required(VERSION 3.24)
+
+if(TARGET nsx::executorch)
+  return()
+endif()
+
+if(NOT TARGET nsx::core)
+  message(FATAL_ERROR "nsx::core must be defined before nsx-executorch is added.")
+endif()
+if(NOT TARGET nsx::cmsis_core)
+  message(FATAL_ERROR "nsx::cmsis_core must be defined before nsx-executorch is added.")
+endif()
+
+get_filename_component(NSX_EXECUTORCH_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+if(NOT EXISTS "${NSX_EXECUTORCH_ROOT}/version.txt")
+  message(FATAL_ERROR
+    "nsx-executorch must be distributed with the complete pinned ExecuTorch source tree.")
+endif()
+
+set(NSX_EXECUTORCH_SELECT_OPS_LIST "" CACHE STRING
+  "Semicolon-separated ExecuTorch operators to register; empty builds all portable operators")
+
+# The source tree is acquired and pinned by NSX. ExecuTorch is deliberately
+# configured as an ordinary offline CMake subproject: no FetchContent and no
+# source download occurs here.
+set(EXECUTORCH_BUILD_EXECUTOR_RUNNER OFF CACHE BOOL "" FORCE)
+set(EXECUTORCH_BUILD_EXTENSION_DATA_LOADER ON CACHE BOOL "" FORCE)
+set(EXECUTORCH_BUILD_EXTENSION_FLAT_TENSOR OFF CACHE BOOL "" FORCE)
+set(EXECUTORCH_BUILD_EXTENSION_EVALUE_UTIL OFF CACHE BOOL "" FORCE)
+set(EXECUTORCH_BUILD_EXTENSION_RUNNER_UTIL OFF CACHE BOOL "" FORCE)
+set(EXECUTORCH_BUILD_PORTABLE_OPS ON CACHE BOOL "" FORCE)
+set(EXECUTORCH_BUILD_KERNELS_OPTIMIZED OFF CACHE BOOL "" FORCE)
+set(EXECUTORCH_BUILD_KERNELS_QUANTIZED OFF CACHE BOOL "" FORCE)
+set(EXECUTORCH_BUILD_CORTEX_M OFF CACHE BOOL "" FORCE)
+set(EXECUTORCH_BUILD_PTHREADPOOL OFF CACHE BOOL "" FORCE)
+set(EXECUTORCH_BUILD_CPUINFO OFF CACHE BOOL "" FORCE)
+set(EXECUTORCH_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(EXECUTORCH_BUILD_DEVTOOLS OFF CACHE BOOL "" FORCE)
+set(EXECUTORCH_ENABLE_LOGGING OFF CACHE BOOL "" FORCE)
+set(EXECUTORCH_ENABLE_PROGRAM_VERIFICATION ON CACHE BOOL "" FORCE)
+set(EXECUTORCH_OPTIMIZE_SIZE ON CACHE BOOL "" FORCE)
+set(EXECUTORCH_USE_DL OFF CACHE BOOL "" FORCE)
+set(EXECUTORCH_PAL_DEFAULT minimal CACHE STRING "" FORCE)
+set(EXECUTORCH_SELECT_OPS_LIST "${NSX_EXECUTORCH_SELECT_OPS_LIST}" CACHE STRING "" FORCE)
+set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
+
+add_subdirectory("${NSX_EXECUTORCH_ROOT}"
+                 "${CMAKE_CURRENT_BINARY_DIR}/executorch" EXCLUDE_FROM_ALL)
+
+# ExecuTorch creates concrete targets that do not otherwise inherit the NSX
+# board architecture and ABI options. Copy those options privately so upstream
+# install exports remain independent of NSX targets.
+get_target_property(_nsx_executorch_board_options
+                    nsx::board_flags INTERFACE_COMPILE_OPTIONS)
+function(_nsx_executorch_apply_board_options directory)
+  get_property(_targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
+  foreach(_target IN LISTS _targets)
+    get_target_property(_target_type "${_target}" TYPE)
+    if(NOT _target_type STREQUAL "INTERFACE_LIBRARY"
+       AND NOT _target_type STREQUAL "UTILITY")
+      target_compile_options("${_target}" PRIVATE
+                             ${_nsx_executorch_board_options})
+    endif()
+  endforeach()
+
+  get_property(_subdirectories DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
+  foreach(_subdirectory IN LISTS _subdirectories)
+    _nsx_executorch_apply_board_options("${_subdirectory}")
+  endforeach()
+endfunction()
+_nsx_executorch_apply_board_options("${NSX_EXECUTORCH_ROOT}")
+
+add_library(nsx_executorch STATIC src/nsx_executorch.cpp)
+add_library(nsx::executorch ALIAS nsx_executorch)
+set_target_properties(nsx_executorch PROPERTIES EXPORT_NAME executorch)
+
+target_compile_features(nsx_executorch PUBLIC cxx_std_17)
+target_include_directories(nsx_executorch PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/includes-api>
+)
+target_link_libraries(nsx_executorch PUBLIC
+  nsx::core
+  nsx::cmsis_core
+)
+target_link_libraries(nsx_executorch PRIVATE
+  executorch
+  extension_data_loader
+  executorch::kernels
+  executorch::backends
+)
