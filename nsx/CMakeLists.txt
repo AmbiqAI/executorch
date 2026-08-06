@@ -10,6 +10,10 @@ endif()
 if(NOT TARGET nsx::cmsis_core)
   message(FATAL_ERROR "nsx::cmsis_core must be defined before nsx-executorch is added.")
 endif()
+if(NOT TARGET nsx::arm_cmsis_nn)
+  message(FATAL_ERROR
+    "nsx::arm_cmsis_nn must be defined before nsx-executorch is added.")
+endif()
 
 get_filename_component(NSX_EXECUTORCH_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 if(NOT EXISTS "${NSX_EXECUTORCH_ROOT}/version.txt")
@@ -17,8 +21,8 @@ if(NOT EXISTS "${NSX_EXECUTORCH_ROOT}/version.txt")
     "nsx-executorch must be distributed with the complete pinned ExecuTorch source tree.")
 endif()
 
-set(NSX_EXECUTORCH_SELECT_OPS_LIST "" CACHE STRING
-  "Semicolon-separated ExecuTorch operators to register; empty builds all portable operators")
+set(NSX_EXECUTORCH_CORTEX_M_SELECT_OPS_LIST "" CACHE STRING
+  "Semicolon-separated Cortex-M operators to register; empty registers all")
 
 # The source tree is acquired and pinned by NSX. ExecuTorch is deliberately
 # configured as an ordinary offline CMake subproject: no FetchContent and no
@@ -28,10 +32,14 @@ set(EXECUTORCH_BUILD_EXTENSION_DATA_LOADER ON CACHE BOOL "" FORCE)
 set(EXECUTORCH_BUILD_EXTENSION_FLAT_TENSOR OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_BUILD_EXTENSION_EVALUE_UTIL OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_BUILD_EXTENSION_RUNNER_UTIL OFF CACHE BOOL "" FORCE)
-set(EXECUTORCH_BUILD_PORTABLE_OPS ON CACHE BOOL "" FORCE)
+set(EXECUTORCH_BUILD_PORTABLE_OPS OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_BUILD_KERNELS_OPTIMIZED OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_BUILD_KERNELS_QUANTIZED OFF CACHE BOOL "" FORCE)
-set(EXECUTORCH_BUILD_CORTEX_M OFF CACHE BOOL "" FORCE)
+set(EXECUTORCH_BUILD_CORTEX_M ON CACHE BOOL "" FORCE)
+set(EXECUTORCH_CORTEX_M_SKIP_INSTALL ON CACHE BOOL "" FORCE)
+set(EXECUTORCH_CORTEX_M_SELECT_OPS_LIST
+    "${NSX_EXECUTORCH_CORTEX_M_SELECT_OPS_LIST}" CACHE STRING "" FORCE)
+set(MAX_KERNEL_NUM 64 CACHE STRING "" FORCE)
 set(EXECUTORCH_BUILD_PTHREADPOOL OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_BUILD_CPUINFO OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -41,7 +49,8 @@ set(EXECUTORCH_ENABLE_PROGRAM_VERIFICATION ON CACHE BOOL "" FORCE)
 set(EXECUTORCH_OPTIMIZE_SIZE ON CACHE BOOL "" FORCE)
 set(EXECUTORCH_USE_DL OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_PAL_DEFAULT minimal CACHE STRING "" FORCE)
-set(EXECUTORCH_SELECT_OPS_LIST "${NSX_EXECUTORCH_SELECT_OPS_LIST}" CACHE STRING "" FORCE)
+set(EXECUTORCH_SELECT_OPS_LIST "" CACHE STRING "" FORCE)
+set(CMSIS_NN_LOCAL_PATH "${ARM_CMSIS_NN_ROOT}" CACHE PATH "" FORCE)
 set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
 
 add_subdirectory("${NSX_EXECUTORCH_ROOT}"
@@ -81,10 +90,11 @@ target_include_directories(nsx_executorch PUBLIC
 target_link_libraries(nsx_executorch PUBLIC
   nsx::core
   nsx::cmsis_core
+  nsx::arm_cmsis_nn
 )
 target_link_libraries(nsx_executorch PRIVATE
   executorch
   extension_data_loader
-  executorch::kernels
-  executorch::backends
+  cortex_m_ops_lib
+  cortex_m_kernels
 )

@@ -34,7 +34,9 @@ set(CMSIS_NN_LOCAL_PATH
 # Try to find existing / local CMSIS-NN installation. This is useful for
 # debugging and testing with local changes. This is not common, as the CMSIS-NN
 # library is downloaded via FetchContent in the default/regular case.
-if(CMSIS_NN_LOCAL_PATH AND EXISTS "${CMSIS_NN_LOCAL_PATH}")
+if(TARGET cmsis-nn)
+  message(STATUS "Using preconfigured CMSIS-NN target")
+elseif(CMSIS_NN_LOCAL_PATH AND EXISTS "${CMSIS_NN_LOCAL_PATH}")
   message(STATUS "Using CMSIS-NN from specified path: ${CMSIS_NN_LOCAL_PATH}")
   add_subdirectory(${CMSIS_NN_LOCAL_PATH} _deps/cmsis_nn-build)
 else()
@@ -92,7 +94,19 @@ set(_cortex_m_kernels__srcs
 
 # Generate C++ bindings to register kernels into Executorch
 set(_yaml_file ${CMAKE_CURRENT_LIST_DIR}/ops/operators.yaml)
-gen_selected_ops(LIB_NAME "cortex_m_ops_lib" OPS_SCHEMA_YAML "${_yaml_file}")
+set(EXECUTORCH_CORTEX_M_SELECT_OPS_LIST "" CACHE STRING
+    "Semicolon-separated Cortex-M operators to register; empty registers all")
+set(EXECUTORCH_CORTEX_M_SKIP_INSTALL OFF CACHE BOOL
+    "Skip Cortex-M install exports for embedded subproject builds")
+if(EXECUTORCH_CORTEX_M_SELECT_OPS_LIST)
+  gen_selected_ops(
+    LIB_NAME "cortex_m_ops_lib"
+    ROOT_OPS ${EXECUTORCH_CORTEX_M_SELECT_OPS_LIST}
+    INCLUDE_ALL_OPS FALSE
+  )
+else()
+  gen_selected_ops(LIB_NAME "cortex_m_ops_lib" OPS_SCHEMA_YAML "${_yaml_file}")
+endif()
 generate_bindings_for_kernels(
   LIB_NAME "cortex_m_ops_lib" CUSTOM_OPS_YAML "${_yaml_file}"
 )
@@ -119,10 +133,12 @@ gen_operators_lib(
   LIB_NAME "cortex_m_ops_lib" KERNEL_LIBS cortex_m_kernels DEPS executorch
 )
 
-install(
-  TARGETS cortex_m_kernels cortex_m_ops_lib cmsis-nn
-  EXPORT ExecuTorchTargets
-  DESTINATION ${CMAKE_INSTALL_LIBDIR}
-  PUBLIC_HEADER
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/executorch/backends/cortex_m/ops/
-)
+if(NOT EXECUTORCH_CORTEX_M_SKIP_INSTALL)
+  install(
+    TARGETS cortex_m_kernels cortex_m_ops_lib cmsis-nn
+    EXPORT ExecuTorchTargets
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    PUBLIC_HEADER
+      DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/executorch/backends/cortex_m/ops/
+  )
+endif()

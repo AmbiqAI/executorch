@@ -12,7 +12,8 @@ summary: >-
 capabilities:
   - executorch
   - inference
-  - portable_kernels
+  - cmsis_nn
+  - cortex_m_kernels
   - static_memory
 use_cases:
   - run a baked ExecuTorch .pte program
@@ -26,9 +27,10 @@ agent_keywords:
   - pytorch
   - cortex-m
 example_refs:
-  - examples/executorch_add
+  - examples/executorch_cmsis_nn
 composition_hints:
-  - Set NSX_EXECUTORCH_SELECT_OPS_LIST to the operators used by the .pte.
+  - Export and lower models with CortexMQuantizer and CortexMPassManager.
+  - Set NSX_EXECUTORCH_CORTEX_M_SELECT_OPS_LIST to the custom operators used by the PTE.
   - Link nsx::executorch and provide caller-owned method, planned, and temporary arenas.
 build:
   cmake:
@@ -37,6 +39,7 @@ build:
       - nsx::executorch
 depends:
   required:
+    - arm-cmsis-nn
     - nsx-cmsis-core
     - nsx-core
     - nsx-soc-hal
