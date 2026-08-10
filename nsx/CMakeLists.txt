@@ -23,6 +23,14 @@ endif()
 
 set(NSX_EXECUTORCH_CORTEX_M_SELECT_OPS_LIST "" CACHE STRING
   "Semicolon-separated Cortex-M operators to register; empty registers all")
+set(NSX_EXECUTORCH_PORTABLE_SELECT_OPS_LIST "" CACHE STRING
+  "Comma-separated portable ATen operators to register; empty disables portable kernels")
+
+if(NSX_EXECUTORCH_PORTABLE_SELECT_OPS_LIST)
+  set(_nsx_executorch_build_portable_ops ON)
+else()
+  set(_nsx_executorch_build_portable_ops OFF)
+endif()
 
 # The source tree is acquired and pinned by NSX. ExecuTorch is deliberately
 # configured as an ordinary offline CMake subproject: no FetchContent and no
@@ -32,7 +40,7 @@ set(EXECUTORCH_BUILD_EXTENSION_DATA_LOADER ON CACHE BOOL "" FORCE)
 set(EXECUTORCH_BUILD_EXTENSION_FLAT_TENSOR OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_BUILD_EXTENSION_EVALUE_UTIL OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_BUILD_EXTENSION_RUNNER_UTIL OFF CACHE BOOL "" FORCE)
-set(EXECUTORCH_BUILD_PORTABLE_OPS OFF CACHE BOOL "" FORCE)
+set(EXECUTORCH_BUILD_PORTABLE_OPS "${_nsx_executorch_build_portable_ops}" CACHE BOOL "" FORCE)
 set(EXECUTORCH_BUILD_KERNELS_OPTIMIZED OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_BUILD_KERNELS_QUANTIZED OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_BUILD_CORTEX_M ON CACHE BOOL "" FORCE)
@@ -49,7 +57,8 @@ set(EXECUTORCH_ENABLE_PROGRAM_VERIFICATION ON CACHE BOOL "" FORCE)
 set(EXECUTORCH_OPTIMIZE_SIZE ON CACHE BOOL "" FORCE)
 set(EXECUTORCH_USE_DL OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_PAL_DEFAULT minimal CACHE STRING "" FORCE)
-set(EXECUTORCH_SELECT_OPS_LIST "" CACHE STRING "" FORCE)
+set(EXECUTORCH_SELECT_OPS_LIST
+    "${NSX_EXECUTORCH_PORTABLE_SELECT_OPS_LIST}" CACHE STRING "" FORCE)
 set(CMSIS_NN_LOCAL_PATH "${ARM_CMSIS_NN_ROOT}" CACHE PATH "" FORCE)
 set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
 
@@ -98,3 +107,6 @@ target_link_libraries(nsx_executorch PRIVATE
   cortex_m_ops_lib
   cortex_m_kernels
 )
+if(_nsx_executorch_build_portable_ops)
+  target_link_libraries(nsx_executorch PRIVATE executorch_kernels)
+endif()

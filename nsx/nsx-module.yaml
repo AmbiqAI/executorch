@@ -14,6 +14,7 @@ capabilities:
   - inference
   - cmsis_nn
   - cortex_m_kernels
+  - portable_kernels
   - static_memory
 use_cases:
   - run a baked ExecuTorch .pte program
@@ -29,8 +30,9 @@ agent_keywords:
 example_refs:
   - examples/executorch_cmsis_nn
 composition_hints:
-  - Export and lower models with CortexMQuantizer and CortexMPassManager.
-  - Set NSX_EXECUTORCH_CORTEX_M_SELECT_OPS_LIST to the custom operators used by the PTE.
+  - Supply a prebuilt PTE whose operator requirements match the selected Cortex-M and portable operator lists.
+  - Set NSX_EXECUTORCH_CORTEX_M_SELECT_OPS_LIST to the Cortex-M custom operators used by the PTE.
+  - Set NSX_EXECUTORCH_PORTABLE_SELECT_OPS_LIST to any portable ATen fallback operators used by the PTE.
   - Link nsx::executorch and provide caller-owned method, planned, and temporary arenas.
 build:
   cmake:
