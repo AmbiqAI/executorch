@@ -246,8 +246,48 @@ Tensor& quantized_depthwise_conv2d_out(
   cmsis_context.buf = buffer_or_error.get();
   cmsis_context.size = buffer_bytes;
 
+#if defined(EXECUTORCH_CORTEX_M_USE_NS_CMSIS_NN)
+  cmsis_nn_context weight_sum_context;
+  weight_sum_context.buf = nullptr;
+  weight_sum_context.size = arm_convolve_s8_get_weights_sum_size(&output_dims);
+  auto weight_sum_or_error = context.allocate_temp(
+      static_cast<size_t>(weight_sum_context.size), kCortexMMveAlignment);
+  if (!weight_sum_or_error.ok()) {
+    ET_LOG(
+        Error,
+        "quantized_depthwise_conv2d_out: failed to allocate weight-sum buffer (%d bytes, error %d)",
+        static_cast<int>(weight_sum_context.size),
+        static_cast<int>(weight_sum_or_error.error()));
+    context.fail(weight_sum_or_error.error());
+    return out;
+  }
+  weight_sum_context.buf = weight_sum_or_error.get();
+  const arm_cmsis_nn_status weight_sum_status =
+      arm_depthwise_convolve_weight_sum(
+          static_cast<int32_t*>(weight_sum_context.buf),
+          static_cast<int8_t*>(cmsis_context.buf),
+          weight_data,
+          &dw_conv_params,
+          &input_dims,
+          &filter_dims,
+          &output_dims,
+          input_offset_val,
+          bias_data);
+  if (weight_sum_status != ARM_CMSIS_NN_SUCCESS) {
+    ET_LOG(
+        Error,
+        "quantized_depthwise_conv2d_out: arm_depthwise_convolve_weight_sum failed with status %d",
+        weight_sum_status);
+    context.fail(Error::Internal);
+    return out;
+  }
+#endif
+
   const arm_cmsis_nn_status status = arm_depthwise_conv_wrapper_s8(
       &cmsis_context,
+#if defined(EXECUTORCH_CORTEX_M_USE_NS_CMSIS_NN)
+      &weight_sum_context,
+#endif
       &dw_conv_params,
       &quant_params,
       &input_dims,

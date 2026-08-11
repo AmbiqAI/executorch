@@ -33,6 +33,7 @@ composition_hints:
   - Supply a prebuilt PTE whose operator requirements match the selected Cortex-M and portable operator lists.
   - Set NSX_EXECUTORCH_CORTEX_M_SELECT_OPS_LIST to the Cortex-M custom operators used by the PTE.
   - Set NSX_EXECUTORCH_PORTABLE_SELECT_OPS_LIST to any portable ATen fallback operators used by the PTE.
+  - Set NSX_EXECUTORCH_CMSIS_NN_PROVIDER to arm for upstream CMSIS-NN or ns for Ambiq ns-cmsis-nn.
   - Link nsx::executorch and provide caller-owned method, planned, and temporary arenas.
 build:
   cmake:
@@ -42,6 +43,7 @@ build:
 depends:
   required:
     - arm-cmsis-nn
+    - nsx-cmsis-nn
     - nsx-cmsis-core
     - nsx-core
     - nsx-soc-hal

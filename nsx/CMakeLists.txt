@@ -10,11 +10,6 @@ endif()
 if(NOT TARGET nsx::cmsis_core)
   message(FATAL_ERROR "nsx::cmsis_core must be defined before nsx-executorch is added.")
 endif()
-if(NOT TARGET nsx::arm_cmsis_nn)
-  message(FATAL_ERROR
-    "nsx::arm_cmsis_nn must be defined before nsx-executorch is added.")
-endif()
-
 get_filename_component(NSX_EXECUTORCH_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 if(NOT EXISTS "${NSX_EXECUTORCH_ROOT}/version.txt")
   message(FATAL_ERROR
@@ -25,6 +20,32 @@ set(NSX_EXECUTORCH_CORTEX_M_SELECT_OPS_LIST "" CACHE STRING
   "Semicolon-separated Cortex-M operators to register; empty registers all")
 set(NSX_EXECUTORCH_PORTABLE_SELECT_OPS_LIST "" CACHE STRING
   "Comma-separated portable ATen operators to register; empty disables portable kernels")
+set(NSX_EXECUTORCH_CMSIS_NN_PROVIDER "arm" CACHE STRING
+  "CMSIS-NN provider used by ExecuTorch Cortex-M kernels: arm or ns")
+set_property(CACHE NSX_EXECUTORCH_CMSIS_NN_PROVIDER PROPERTY STRINGS arm ns)
+
+if(NSX_EXECUTORCH_CMSIS_NN_PROVIDER STREQUAL "arm")
+  if(NOT TARGET nsx::arm_cmsis_nn)
+    message(FATAL_ERROR
+      "NSX_EXECUTORCH_CMSIS_NN_PROVIDER=arm requires nsx::arm_cmsis_nn.")
+  endif()
+  set(_nsx_executorch_cmsis_nn_target nsx::arm_cmsis_nn)
+  set(_executorch_cortex_m_cmsis_nn_target cmsis-nn)
+  set(_executorch_cortex_m_cmsis_nn_path "${ARM_CMSIS_NN_ROOT}")
+  set_property(TARGET nsx_cmsis_nn PROPERTY EXCLUDE_FROM_ALL TRUE)
+elseif(NSX_EXECUTORCH_CMSIS_NN_PROVIDER STREQUAL "ns")
+  if(NOT TARGET nsx::cmsis_nn)
+    message(FATAL_ERROR
+      "NSX_EXECUTORCH_CMSIS_NN_PROVIDER=ns requires nsx::cmsis_nn.")
+  endif()
+  set(_nsx_executorch_cmsis_nn_target nsx::cmsis_nn)
+  set(_executorch_cortex_m_cmsis_nn_target nsx_cmsis_nn)
+  set(_executorch_cortex_m_cmsis_nn_path "")
+else()
+  message(FATAL_ERROR
+    "NSX_EXECUTORCH_CMSIS_NN_PROVIDER must be arm or ns, got "
+    "${NSX_EXECUTORCH_CMSIS_NN_PROVIDER}.")
+endif()
 
 if(NSX_EXECUTORCH_PORTABLE_SELECT_OPS_LIST)
   set(_nsx_executorch_build_portable_ops ON)
@@ -47,6 +68,8 @@ set(EXECUTORCH_BUILD_CORTEX_M ON CACHE BOOL "" FORCE)
 set(EXECUTORCH_CORTEX_M_SKIP_INSTALL ON CACHE BOOL "" FORCE)
 set(EXECUTORCH_CORTEX_M_SELECT_OPS_LIST
     "${NSX_EXECUTORCH_CORTEX_M_SELECT_OPS_LIST}" CACHE STRING "" FORCE)
+set(EXECUTORCH_CORTEX_M_CMSIS_NN_TARGET
+    "${_executorch_cortex_m_cmsis_nn_target}" CACHE STRING "" FORCE)
 set(MAX_KERNEL_NUM 64 CACHE STRING "" FORCE)
 set(EXECUTORCH_BUILD_PTHREADPOOL OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_BUILD_CPUINFO OFF CACHE BOOL "" FORCE)
@@ -59,11 +82,17 @@ set(EXECUTORCH_USE_DL OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_PAL_DEFAULT minimal CACHE STRING "" FORCE)
 set(EXECUTORCH_SELECT_OPS_LIST
     "${NSX_EXECUTORCH_PORTABLE_SELECT_OPS_LIST}" CACHE STRING "" FORCE)
-set(CMSIS_NN_LOCAL_PATH "${ARM_CMSIS_NN_ROOT}" CACHE PATH "" FORCE)
+set(CMSIS_NN_LOCAL_PATH
+    "${_executorch_cortex_m_cmsis_nn_path}" CACHE PATH "" FORCE)
 set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
 
 add_subdirectory("${NSX_EXECUTORCH_ROOT}"
                  "${CMAKE_CURRENT_BINARY_DIR}/executorch" EXCLUDE_FROM_ALL)
+
+if(NSX_EXECUTORCH_CMSIS_NN_PROVIDER STREQUAL "ns")
+  target_compile_definitions(cortex_m_kernels PRIVATE
+    EXECUTORCH_CORTEX_M_USE_NS_CMSIS_NN=1)
+endif()
 
 # ExecuTorch creates concrete targets that do not otherwise inherit the NSX
 # board architecture and ABI options. Copy those options privately so upstream
@@ -99,7 +128,7 @@ target_include_directories(nsx_executorch PUBLIC
 target_link_libraries(nsx_executorch PUBLIC
   nsx::core
   nsx::cmsis_core
-  nsx::arm_cmsis_nn
+  ${_nsx_executorch_cmsis_nn_target}
 )
 target_link_libraries(nsx_executorch PRIVATE
   executorch

@@ -30,12 +30,22 @@ set(CMSIS_NN_LOCAL_PATH
     ""
     CACHE PATH "Path to existing local CMSIS-NN installation"
 )
+set(EXECUTORCH_CORTEX_M_CMSIS_NN_TARGET
+    "cmsis-nn"
+    CACHE STRING "CMSIS-NN-compatible CMake target used by Cortex-M kernels"
+)
 
 # Try to find existing / local CMSIS-NN installation. This is useful for
 # debugging and testing with local changes. This is not common, as the CMSIS-NN
 # library is downloaded via FetchContent in the default/regular case.
-if(TARGET cmsis-nn)
-  message(STATUS "Using preconfigured CMSIS-NN target")
+if(TARGET ${EXECUTORCH_CORTEX_M_CMSIS_NN_TARGET})
+  message(STATUS
+          "Using preconfigured CMSIS-NN target: ${EXECUTORCH_CORTEX_M_CMSIS_NN_TARGET}"
+  )
+elseif(NOT EXECUTORCH_CORTEX_M_CMSIS_NN_TARGET STREQUAL "cmsis-nn")
+  message(FATAL_ERROR
+          "Configured CMSIS-NN target does not exist: ${EXECUTORCH_CORTEX_M_CMSIS_NN_TARGET}"
+  )
 elseif(CMSIS_NN_LOCAL_PATH AND EXISTS "${CMSIS_NN_LOCAL_PATH}")
   message(STATUS "Using CMSIS-NN from specified path: ${CMSIS_NN_LOCAL_PATH}")
   add_subdirectory(${CMSIS_NN_LOCAL_PATH} _deps/cmsis_nn-build)
@@ -52,7 +62,7 @@ else()
   FetchContent_MakeAvailable(cmsis_nn)
 endif()
 
-if(TARGET cmsis-nn)
+if(EXECUTORCH_CORTEX_M_CMSIS_NN_TARGET STREQUAL "cmsis-nn" AND TARGET cmsis-nn)
   if(CMSIS_NN_LOCAL_PATH AND EXISTS "${CMSIS_NN_LOCAL_PATH}")
     set(cmsis_nn_source_dir "${CMSIS_NN_LOCAL_PATH}")
   else()
@@ -117,7 +127,7 @@ add_library(cortex_m_kernels ${_cortex_m_kernels__srcs})
 # Use PRIVATE for implementation dependencies to avoid INTERFACE pollution
 target_link_libraries(
   cortex_m_kernels
-  PRIVATE cmsis-nn
+  PRIVATE ${EXECUTORCH_CORTEX_M_CMSIS_NN_TARGET}
   PRIVATE executorch
   PRIVATE kernels_util_all_deps
 )
@@ -135,10 +145,14 @@ gen_operators_lib(
 
 if(NOT EXECUTORCH_CORTEX_M_SKIP_INSTALL)
   install(
-    TARGETS cortex_m_kernels cortex_m_ops_lib cmsis-nn
+    TARGETS cortex_m_kernels cortex_m_ops_lib
     EXPORT ExecuTorchTargets
     DESTINATION ${CMAKE_INSTALL_LIBDIR}
     PUBLIC_HEADER
       DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/executorch/backends/cortex_m/ops/
   )
+  if(EXECUTORCH_CORTEX_M_CMSIS_NN_TARGET STREQUAL "cmsis-nn")
+    install(TARGETS cmsis-nn EXPORT ExecuTorchTargets
+            DESTINATION ${CMAKE_INSTALL_LIBDIR})
+  endif()
 endif()
