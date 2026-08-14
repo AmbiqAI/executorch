@@ -51,6 +51,21 @@ class ConvertToCortexMPass(XNNPACKPass):
 
         return kernel_sum_offset
 
+    @staticmethod
+    def _compute_convolution_kernel_sum(
+        weights, bias, input_offset, output_channel_dim
+    ):
+        reduction_dims = tuple(
+            dim for dim in range(weights.dim()) if dim != output_channel_dim
+        )
+        kernel_sum = torch.sum(
+            weights.to(torch.int32), dim=reduction_dims, dtype=torch.int32
+        )
+        kernel_sum *= input_offset
+        if bias is not None:
+            kernel_sum += bias.to(torch.int32)
+        return kernel_sum.contiguous()
+
     def _get_batch_size_from_conv(self, conv_node: torch.fx.Node):
         """
         Extract batch size from convolution node's output shape.
@@ -206,12 +221,28 @@ class ConvertToCortexMPass(XNNPACKPass):
             # weights in physically contiguous memory after the permute (not in channels-last)
             # so we use contiguous() here.
             weight_permuted = param_weight_tensor.permute(1, 2, 3, 0).contiguous()
+            output_channel_dim = 3
         else:
             # For regular conv: OIHW -> OHWI
             # The permute achieves the desired logical layout (OHWI). CMSIS-NN expects
             # weights in physically contiguous memory after the permute (not in channels-last)
             # so we use contiguous() here.
             weight_permuted = param_weight_tensor.permute(0, 2, 3, 1).contiguous()
+            output_channel_dim = 0
+
+        bias_tensor = None
+        if bias is not None:
+            bias_tensor = get_param_tensor(self.exported_program, bias)
+            if bias_tensor is None:
+                raise RuntimeError(
+                    f"Expected convolution bias parameter tensor for node {node.name}."
+                )
+        kernel_sum_tensor = self._compute_convolution_kernel_sum(
+            weight_permuted,
+            bias_tensor,
+            -input_zero_point,
+            output_channel_dim,
+        )
 
         with node.graph.inserting_after(weight):
             weight_nhwc = create_constant_placeholder(
@@ -220,6 +251,14 @@ class ConvertToCortexMPass(XNNPACKPass):
                 node.name + "_weight_nhwc",
                 InputKind.PARAMETER,
                 weight_permuted,
+            )
+
+            kernel_sum = create_constant_placeholder(
+                self.exported_program,
+                node.graph,
+                node.name + "_kernel_sum",
+                InputKind.PARAMETER,
+                kernel_sum_tensor,
             )
 
             quantized_multiplier_tensor = create_constant_placeholder(
@@ -253,6 +292,7 @@ class ConvertToCortexMPass(XNNPACKPass):
                 x,
                 weight_nhwc,
                 bias,
+                kernel_sum,
                 stride,
                 padding,
                 dilation,
@@ -271,6 +311,7 @@ class ConvertToCortexMPass(XNNPACKPass):
                 x,
                 weight_nhwc,
                 bias,
+                kernel_sum,
                 stride,
                 padding,
                 dilation,
@@ -338,6 +379,17 @@ class ConvertToCortexMPass(XNNPACKPass):
             )
         weight_permuted = weight_tensor_param.permute(1, 2, 3, 0).contiguous()
 
+        bias_tensor = None
+        if bias is not None:
+            bias_tensor = get_param_tensor(self.exported_program, bias)
+            if bias_tensor is None:
+                raise RuntimeError(
+                    f"Expected transpose conv bias parameter tensor for node {node.name}."
+                )
+        kernel_sum_tensor = self._compute_convolution_kernel_sum(
+            weight_permuted, bias_tensor, -input_zero_point, 0
+        )
+
         with node.graph.inserting_after(weight):
             weight_nhwc = create_constant_placeholder(
                 self.exported_program,
@@ -345,6 +397,14 @@ class ConvertToCortexMPass(XNNPACKPass):
                 node.name + "_weight_nhwc",
                 InputKind.PARAMETER,
                 weight_permuted,
+            )
+
+            kernel_sum = create_constant_placeholder(
+                self.exported_program,
+                node.graph,
+                node.name + "_kernel_sum",
+                InputKind.PARAMETER,
+                kernel_sum_tensor,
             )
 
             quantized_multiplier_tensor = create_constant_placeholder(
@@ -367,6 +427,7 @@ class ConvertToCortexMPass(XNNPACKPass):
             x,
             weight_nhwc,
             bias,
+            kernel_sum,
             stride,
             padding,
             output_padding,  # output_padding is NEW for transposed conv

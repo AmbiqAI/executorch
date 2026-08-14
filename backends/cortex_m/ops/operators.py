@@ -630,6 +630,7 @@ lib.define(
     "Tensor input, "
     "Tensor weight, "
     "Tensor? bias, "
+    "Tensor? kernel_sum, "
     "int[] stride, "
     "int[] padding, "
     "int[] dilation, "
@@ -648,6 +649,7 @@ lib.define(
     "Tensor input, "
     "Tensor weight, "
     "Tensor? bias, "
+    "Tensor? kernel_sum, "
     "int[] stride, "
     "int[] padding, "
     "int[] dilation, "
@@ -724,6 +726,7 @@ def quantized_conv2d_meta(
     input: torch.Tensor,
     weight: torch.Tensor,
     bias: torch.Tensor | None,
+    kernel_sum: torch.Tensor | None,
     stride: Sequence[int],
     padding: Sequence[int],
     dilation: Sequence[int],
@@ -753,6 +756,7 @@ def quantized_conv2d_impl(
     input: torch.Tensor,
     weight: torch.Tensor,
     bias: torch.Tensor | None,
+    kernel_sum: torch.Tensor | None,
     stride: Sequence[int],
     padding: Sequence[int],
     dilation: Sequence[int],
@@ -821,6 +825,7 @@ lib.define(
     "Tensor input, "
     "Tensor weight, "
     "Tensor? bias, "
+    "Tensor? kernel_sum, "
     "int[] stride, "
     "int[] padding, "
     "int[] dilation, "
@@ -840,6 +845,7 @@ lib.define(
     "Tensor input, "
     "Tensor weight, "
     "Tensor? bias, "
+    "Tensor? kernel_sum, "
     "int[] stride, "
     "int[] padding, "
     "int[] dilation, "
@@ -860,6 +866,7 @@ def quantized_depthwise_conv2d_meta(
     input: torch.Tensor,
     weight: torch.Tensor,
     bias: torch.Tensor | None,
+    kernel_sum: torch.Tensor | None,
     stride: Sequence[int],
     padding: Sequence[int],
     dilation: Sequence[int],
@@ -890,6 +897,7 @@ def quantized_depthwise_conv2d_impl(
     input: torch.Tensor,
     weight: torch.Tensor,
     bias: torch.Tensor | None,
+    kernel_sum: torch.Tensor | None,
     stride: Sequence[int],
     padding: Sequence[int],
     dilation: Sequence[int],
@@ -964,6 +972,7 @@ lib.define(
     "Tensor input, "
     "Tensor weight, "
     "Tensor? bias, "
+    "Tensor? kernel_sum, "
     "int[] stride, "
     "int[] padding, "
     "int[] output_padding, "
@@ -982,6 +991,7 @@ lib.define(
     "Tensor input, "
     "Tensor weight, "
     "Tensor? bias, "
+    "Tensor? kernel_sum, "
     "int[] stride, "
     "int[] padding, "
     "int[] output_padding, "
@@ -1047,6 +1057,7 @@ def quantized_transpose_conv2d_meta(
     input: torch.Tensor,
     weight: torch.Tensor,
     bias: torch.Tensor | None,
+    kernel_sum: torch.Tensor | None,
     stride: Sequence[int],
     padding: Sequence[int],
     output_padding: Sequence[int],
@@ -1085,6 +1096,7 @@ def quantized_transpose_conv2d_impl(
     input: torch.Tensor,
     weight: torch.Tensor,
     bias: torch.Tensor | None,
+    kernel_sum: torch.Tensor | None,
     stride: Sequence[int],
     padding: Sequence[int],
     output_padding: Sequence[int],
