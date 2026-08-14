@@ -6,6 +6,7 @@
 #include "nsx_core.h"
 #include <executorch/extension/data_loader/buffer_data_loader.h>
 #include <executorch/runtime/core/evalue.h>
+#include <executorch/runtime/core/event_tracer.h>
 #include <executorch/runtime/core/hierarchical_allocator.h>
 #include <executorch/runtime/core/memory_allocator.h>
 #include <executorch/runtime/executor/memory_manager.h>
@@ -27,10 +28,117 @@ nsx::executorch::RunResult fail(
     Error error = Error::Ok,
     std::size_t input_count = 0,
     std::size_t output_count = 0,
-    std::size_t planned_bytes_required = 0) {
+    std::size_t planned_bytes_required = 0,
+    std::uint32_t execution_cycles = 0) {
   return {stage, error_code(error), input_count, output_count,
-          planned_bytes_required};
+          planned_bytes_required, execution_cycles};
 }
+
+class OperatorEventTracer final : public executorch::runtime::EventTracer {
+ public:
+  explicit OperatorEventTracer(
+      const nsx::executorch::ProfilingCallbacks* callbacks)
+      : callbacks_(callbacks) {}
+
+  void create_event_block(const char*) override {}
+
+  executorch::runtime::EventTracerEntry start_profiling(
+      const char* name,
+      executorch::runtime::ChainID chain_id =
+          executorch::runtime::kUnsetChainId,
+      executorch::runtime::DebugHandle debug_handle =
+          executorch::runtime::kUnsetDebugHandle) override {
+    executorch::runtime::EventTracerEntry entry{};
+    entry.event_id = -1;
+    if (callbacks_ == nullptr || callbacks_->begin_operator == nullptr ||
+        callbacks_->end_operator == nullptr) {
+      return entry;
+    }
+
+    nsx::executorch::OperatorKind kind;
+    if (std::strcmp(name, "OPERATOR_CALL") == 0) {
+      kind = nsx::executorch::OperatorKind::kKernel;
+    } else if (std::strcmp(name, "DELEGATE_CALL") == 0) {
+      kind = nsx::executorch::OperatorKind::kDelegate;
+    } else {
+      return entry;
+    }
+
+    if (chain_id == executorch::runtime::kUnsetChainId) {
+      chain_id = current_chain_id();
+    }
+    if (debug_handle == executorch::runtime::kUnsetDebugHandle) {
+      debug_handle = current_debug_handle();
+    }
+    const nsx::executorch::OperatorEvent event = {
+        kind, static_cast<std::int32_t>(chain_id),
+        static_cast<std::uint32_t>(debug_handle)};
+    entry.event_id = callbacks_->begin_operator(callbacks_->user_data, event);
+    entry.chain_id = chain_id;
+    entry.debug_handle = debug_handle;
+    return entry;
+  }
+
+  void end_profiling(executorch::runtime::EventTracerEntry entry) override {
+    if (callbacks_ != nullptr && callbacks_->end_operator != nullptr &&
+        entry.event_id >= 0) {
+      callbacks_->end_operator(
+          callbacks_->user_data, static_cast<std::uint32_t>(entry.event_id));
+    }
+  }
+
+  void track_allocation(executorch::runtime::AllocatorID, std::size_t) override {}
+  executorch::runtime::AllocatorID track_allocator(const char*) override {
+    return 0;
+  }
+  executorch::runtime::EventTracerEntry start_profiling_delegate(
+      const char*, executorch::runtime::DelegateDebugIntId) override {
+    return {};
+  }
+  void end_profiling_delegate(
+      executorch::runtime::EventTracerEntry, const void*, std::size_t) override {}
+  void log_profiling_delegate(
+      const char*,
+      executorch::runtime::DelegateDebugIntId,
+      et_timestamp_t,
+      et_timestamp_t,
+      const void*,
+      std::size_t) override {}
+  executorch::runtime::Result<bool> log_evalue(
+      const executorch::runtime::EValue&,
+      executorch::runtime::LoggedEValueType) override {
+    return true;
+  }
+  executorch::runtime::Result<bool> log_intermediate_output_delegate(
+      const char*,
+      executorch::runtime::DelegateDebugIntId,
+      const executorch::aten::Tensor&) override {
+    return true;
+  }
+  executorch::runtime::Result<bool> log_intermediate_output_delegate(
+      const char*,
+      executorch::runtime::DelegateDebugIntId,
+      executorch::aten::ArrayRef<executorch::aten::Tensor>) override {
+    return true;
+  }
+  executorch::runtime::Result<bool> log_intermediate_output_delegate(
+      const char*, executorch::runtime::DelegateDebugIntId, const int&) override {
+    return true;
+  }
+  executorch::runtime::Result<bool> log_intermediate_output_delegate(
+      const char*, executorch::runtime::DelegateDebugIntId, const bool&) override {
+    return true;
+  }
+  executorch::runtime::Result<bool> log_intermediate_output_delegate(
+      const char*, executorch::runtime::DelegateDebugIntId, const double&) override {
+    return true;
+  }
+  void set_delegation_intermediate_output_filter(
+      executorch::runtime::EventTracerFilterBase*) override {}
+
+ private:
+  const nsx::executorch::ProfilingCallbacks* callbacks_;
+};
 
 }  // namespace
 
@@ -70,7 +178,7 @@ extern "C" void et_pal_free(void*) {}
 
 namespace nsx::executorch {
 
-RunResult run_once(
+RunResult run_once_profiled(
     const void* program_data,
     std::size_t program_size,
     Buffer method_arena,
@@ -79,7 +187,8 @@ RunResult run_once(
     const Buffer* inputs,
     std::size_t input_count,
     Buffer* outputs,
-    std::size_t output_count) {
+    std::size_t output_count,
+    const ProfilingCallbacks* profiling) {
   using ::executorch::extension::BufferDataLoader;
   using ::executorch::runtime::HierarchicalAllocator;
   using ::executorch::runtime::MemoryAllocator;
@@ -94,6 +203,16 @@ RunResult run_once(
       (output_count != 0 && outputs == nullptr)) {
     return fail(Stage::kInvalidArgument);
   }
+  if (profiling != nullptr &&
+      ((profiling->begin_operator == nullptr) !=
+       (profiling->end_operator == nullptr))) {
+    return fail(Stage::kInvalidArgument);
+  }
+#if !defined(ET_EVENT_TRACER_ENABLED)
+  if (profiling != nullptr && profiling->begin_operator != nullptr) {
+    return fail(Stage::kProfilingUnavailable, Error::NotSupported);
+  }
+#endif
 
   ::executorch::runtime::runtime_init();
   BufferDataLoader loader(program_data, program_size);
@@ -138,7 +257,13 @@ RunResult run_once(
   MemoryManager memory_manager(
       &method_allocator, &planned_memory, &temporary_allocator);
 
-  auto method_result = program.load_method(*method_name_result, &memory_manager);
+  OperatorEventTracer event_tracer(profiling);
+  auto method_result = program.load_method(
+      *method_name_result,
+      &memory_manager,
+      (profiling != nullptr && profiling->begin_operator != nullptr)
+          ? &event_tracer
+          : nullptr);
   if (!method_result.ok()) {
     return fail(Stage::kLoadMethod, method_result.error(), 0, 0, planned_bytes);
   }
@@ -163,10 +288,12 @@ RunResult run_once(
     std::memcpy(tensor.mutable_data_ptr(), inputs[index].data, tensor.nbytes());
   }
 
+  const std::uint32_t execute_start = DWT->CYCCNT;
   const Error execute_error = method.execute();
+  const std::uint32_t execution_cycles = DWT->CYCCNT - execute_start;
   if (execute_error != Error::Ok) {
     return fail(Stage::kExecute, execute_error, input_count, output_count,
-                planned_bytes);
+                planned_bytes, execution_cycles);
   }
 
   for (std::size_t index = 0; index < output_count; ++index) {
@@ -185,7 +312,22 @@ RunResult run_once(
     outputs[index].size = tensor.nbytes();
   }
   return {Stage::kOk, error_code(Error::Ok), input_count, output_count,
-          planned_bytes};
+          planned_bytes, execution_cycles};
+}
+
+RunResult run_once(
+    const void* program_data,
+    std::size_t program_size,
+    Buffer method_arena,
+    Buffer planned_arena,
+    Buffer temporary_arena,
+    const Buffer* inputs,
+    std::size_t input_count,
+    Buffer* outputs,
+    std::size_t output_count) {
+  return run_once_profiled(
+      program_data, program_size, method_arena, planned_arena, temporary_arena,
+      inputs, input_count, outputs, output_count, nullptr);
 }
 
 const char* stage_name(Stage stage) {
@@ -199,6 +341,7 @@ const char* stage_name(Stage stage) {
     case Stage::kInput: return "input";
     case Stage::kExecute: return "execute";
     case Stage::kOutput: return "output";
+    case Stage::kProfilingUnavailable: return "profiling_unavailable";
   }
   return "unknown";
 }

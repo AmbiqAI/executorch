@@ -425,8 +425,10 @@ if(NOT "${_repo_dir_name}" STREQUAL "executorch")
       "fix for this restriction."
   )
 endif()
+set(EXECUTORCH_SOURCE_PARENT "${CMAKE_CURRENT_SOURCE_DIR}/.." CACHE PATH
+    "Directory containing the executorch source directory")
 set(_common_include_directories
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/..>
+    $<BUILD_INTERFACE:${EXECUTORCH_SOURCE_PARENT}>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/core/portable_type/c10>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>

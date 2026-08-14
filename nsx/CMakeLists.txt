@@ -23,6 +23,8 @@ set(NSX_EXECUTORCH_PORTABLE_SELECT_OPS_LIST "" CACHE STRING
 set(NSX_EXECUTORCH_CMSIS_NN_PROVIDER "arm" CACHE STRING
   "CMSIS-NN provider used by ExecuTorch Cortex-M kernels: arm or ns")
 set_property(CACHE NSX_EXECUTORCH_CMSIS_NN_PROVIDER PROPERTY STRINGS arm ns)
+set(NSX_EXECUTORCH_ENABLE_PROFILING OFF CACHE BOOL
+  "Enable ExecuTorch EventTracer hooks for per-operator target profiling")
 
 if(NSX_EXECUTORCH_CMSIS_NN_PROVIDER STREQUAL "arm")
   if(NOT TARGET nsx::arm_cmsis_nn)
@@ -76,6 +78,13 @@ set(EXECUTORCH_BUILD_CPUINFO OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_BUILD_DEVTOOLS OFF CACHE BOOL "" FORCE)
 set(EXECUTORCH_ENABLE_LOGGING OFF CACHE BOOL "" FORCE)
+# Upstream's high-level option requires the full devtools/ETDump build. The
+# core runtime hooks only depend on ET_EVENT_TRACER_ENABLED, so embedded NSX
+# builds enable that definition directly and keep devtools out of the image.
+set(EXECUTORCH_ENABLE_EVENT_TRACER OFF CACHE BOOL "" FORCE)
+if(NSX_EXECUTORCH_ENABLE_PROFILING)
+  add_compile_definitions(ET_EVENT_TRACER_ENABLED)
+endif()
 set(EXECUTORCH_ENABLE_PROGRAM_VERIFICATION ON CACHE BOOL "" FORCE)
 set(EXECUTORCH_OPTIMIZE_SIZE ON CACHE BOOL "" FORCE)
 set(EXECUTORCH_USE_DL OFF CACHE BOOL "" FORCE)
@@ -85,6 +94,15 @@ set(EXECUTORCH_SELECT_OPS_LIST
 set(CMSIS_NN_LOCAL_PATH
     "${_executorch_cortex_m_cmsis_nn_path}" CACHE PATH "" FORCE)
 set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
+
+# Upstream headers are included as <executorch/...>. Resolve the include parent
+# lexically so a work-dir symlink named "executorch" remains a valid include
+# root instead of being canonicalized back to the user's differently named
+# checkout.
+get_filename_component(_nsx_executorch_source_parent
+                       "${NSX_EXECUTORCH_ROOT}/.." ABSOLUTE)
+set(EXECUTORCH_SOURCE_PARENT "${_nsx_executorch_source_parent}"
+    CACHE PATH "" FORCE)
 
 add_subdirectory("${NSX_EXECUTORCH_ROOT}"
                  "${CMAKE_CURRENT_BINARY_DIR}/executorch" EXCLUDE_FROM_ALL)

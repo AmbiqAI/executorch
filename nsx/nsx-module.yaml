@@ -34,6 +34,7 @@ composition_hints:
   - Set NSX_EXECUTORCH_CORTEX_M_SELECT_OPS_LIST to the Cortex-M custom operators used by the PTE.
   - Set NSX_EXECUTORCH_PORTABLE_SELECT_OPS_LIST to any portable ATen fallback operators used by the PTE.
   - Set NSX_EXECUTORCH_CMSIS_NN_PROVIDER to arm for upstream CMSIS-NN or ns for Ambiq ns-cmsis-nn.
+  - Set NSX_EXECUTORCH_ENABLE_PROFILING=ON to enable EventTracer-backed per-operator callbacks.
   - Link nsx::executorch and provide caller-owned method, planned, and temporary arenas.
 build:
   cmake:
