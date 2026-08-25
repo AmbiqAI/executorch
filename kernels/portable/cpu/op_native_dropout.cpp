@@ -8,6 +8,7 @@
 
 #include <executorch/kernels/portable/cpu/util/elementwise_util.h>
 #include <executorch/runtime/kernel/kernel_includes.h>
+#include <executorch/runtime/platform/platform.h>
 
 #include <random>
 #include <tuple>
@@ -48,7 +49,19 @@ std::tuple<Tensor&, Tensor&> native_dropout_out(
   static constexpr const char op_name[] = "native_dropout.out";
   if ((!train.has_value() || train.value()) && prob != 0) {
     {
+#if defined(_LIBCPP_HAS_NO_RANDOM_DEVICE) || \
+      (defined(_LIBCPP_HAS_RANDOM_DEVICE) && !_LIBCPP_HAS_RANDOM_DEVICE)
+      // Bare-metal libc++ builds omit std::random_device (the target has no
+      // standard entropy source), so seed from the platform tick counter
+      // instead -- these train-time RNG ops need reproducible-quality
+      // randomness, not cryptographic entropy. Both macro spellings are
+      // covered: LLVM < 19 defines _LIBCPP_HAS_NO_RANDOM_DEVICE, newer libc++
+      // defines _LIBCPP_HAS_RANDOM_DEVICE to 0/1.
+      std::mt19937 gen(
+          static_cast<std::mt19937::result_type>(et_pal_current_ticks()));
+#else
       std::mt19937 gen((std::random_device())());
+#endif
       std::uniform_real_distribution<double> dist;
       bool* const mask_data_ptr = mask.mutable_data_ptr<bool>();
       for (const auto ii : c10::irange(mask.numel())) {

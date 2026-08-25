@@ -9,6 +9,7 @@
 
 #include <executorch/kernels/portable/cpu/scalar_utils.h>
 #include <executorch/runtime/kernel/kernel_includes.h>
+#include <executorch/runtime/platform/platform.h>
 
 #include <random>
 
@@ -24,7 +25,19 @@ Tensor&
 randn_out(KernelRuntimeContext& ctx, const IntArrayRef sizes, Tensor& out) {
   (void)ctx;
 
+#if defined(_LIBCPP_HAS_NO_RANDOM_DEVICE) || \
+  (defined(_LIBCPP_HAS_RANDOM_DEVICE) && !_LIBCPP_HAS_RANDOM_DEVICE)
+  // Bare-metal libc++ builds omit std::random_device (the target has no
+  // standard entropy source), so seed from the platform tick counter
+  // instead -- these train-time RNG ops need reproducible-quality
+  // randomness, not cryptographic entropy. Both macro spellings are
+  // covered: LLVM < 19 defines _LIBCPP_HAS_NO_RANDOM_DEVICE, newer libc++
+  // defines _LIBCPP_HAS_RANDOM_DEVICE to 0/1.
+  std::mt19937 gen(
+      static_cast<std::mt19937::result_type>(et_pal_current_ticks()));
+#else
   std::mt19937 gen((std::random_device())());
+#endif
   std::normal_distribution<double> dist(0.0, 1.0);
 
   // Resize for dynamic shape
